@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1080661034773",
+    "project_id": "atgb-connect",
+    "storage_bucket": "atgb-connect.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1080661034773:android:66c5505d9a4afefc510b1c",
+        "android_client_info": {
+          "package_name": "com.atgbconnect.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBNWTnNkD986efsTuxfxLiVqvIGe1eO55A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
