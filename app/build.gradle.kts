@@ -16,14 +16,19 @@ android {
         minSdk = 29
         targetSdk = 35
         // Incrementar a cada APK distribuído (o Android recusa atualização com versionCode menor)
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
+            // Assina o release com a MESMA chave dos APKs de debug já distribuídos (~/.android/debug.keystore),
+            // para o Android aceitar a atualização por cima sem desinstalar. Fazer backup desse arquivo e
+            // gerar os APKs sempre com ele: se a chave mudar, todos precisam desinstalar e reinstalar.
+            signingConfig = signingConfigs.getByName("debug")
+
             optimization {
                 enable = false
             }

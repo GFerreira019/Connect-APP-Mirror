@@ -44,6 +44,8 @@ class MainActivity : AppCompatActivity() {
     // página de erro do WebView; sem essa marca, a flag de fallback seria zerada logo após a falha.
     private var erroNoCarregamentoAtual = false
 
+    private val updateChecker by lazy { UpdateChecker(this) }
+
     private fun isOnline(): Boolean {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return false
         val network = cm.activeNetwork ?: return false
@@ -191,6 +193,12 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    // Primeiro acesso do dia (ou volta ao app em outro dia): verifica se há atualização publicada
+    override fun onResume() {
+        super.onResume()
+        updateChecker.verificarSeNecessario()
     }
 
     // App minimizado/pausado: grava os cookies em disco, pois o Android pode matar o processo em seguida
