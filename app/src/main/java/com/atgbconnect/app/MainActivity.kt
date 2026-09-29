@@ -3,10 +3,15 @@ package com.atgbconnect.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -22,7 +27,28 @@ import com.google.firebase.messaging.FirebaseMessaging
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val ERP_URL = "https://atgbconnect.com.br/"
+
+        // Página mantida em cache pelo service worker do timesheet e funcional offline
+        private const val TIMESHEET_OFFLINE_URL = "https://timesheet.atgbconnect.com.br/apontamentos/novo"
+    }
+
     private lateinit var webView: WebView
+
+    // Fallback para o timesheet: no máximo uma tentativa por falha (evita loop de recarga)
+    private var fallbackParaTimesheetTentado = false
+
+    // Marca se o carregamento atual do frame principal falhou. O onPageFinished também é chamado para a
+    // página de erro do WebView; sem essa marca, a flag de fallback seria zerada logo após a falha.
+    private var erroNoCarregamentoAtual = false
+
+    private fun isOnline(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = cm.activeNetwork ?: return false
+        val capabilities = cm.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,6 +74,10 @@ class MainActivity : AppCompatActivity() {
             useWideViewPort = true
         }
 
+        // Aceita e persiste os cookies do WebView (sessão e "remember me" emitidos pelo Laravel no login JIT)
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
         // Registrar a interface JavaScript para o WebView
         webView.addJavascriptInterface(WebAppInterface(), "AndroidFCM")
 
@@ -57,8 +87,35 @@ class MainActivity : AppCompatActivity() {
                 return false 
             }
 
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame != true) return
+
+                erroNoCarregamentoAtual = true
+
+                // Online na checagem, mas o carregamento falhou (sinal fraco, DNS, conexão instável):
+                // cai para a página offline do timesheet. Não refaz o fallback se quem falhou foi ela mesma
+                // (ex.: nunca visitada online neste aparelho, então não está no cache do service worker).
+                if (!fallbackParaTimesheetTentado && request.url.toString() != TIMESHEET_OFFLINE_URL) {
+                    fallbackParaTimesheetTentado = true
+                    view?.loadUrl(TIMESHEET_OFFLINE_URL)
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+
+                // Só libera uma nova tentativa de fallback quando uma página carregou de verdade
+                // (este método também é chamado para a página de erro do WebView)
+                if (!erroNoCarregamentoAtual) {
+                    fallbackParaTimesheetTentado = false
+                }
+                erroNoCarregamentoAtual = false
+
+                // Página do timesheet carregada = login JIT concluído e cookies emitidos: grava em disco já
+                if (url?.contains("timesheet.atgbconnect.com.br") == true) {
+                    CookieManager.getInstance().flush()
+                }
 
                 // 1. Obtenção do token diretamente no evento de carregamento concluído
                 FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
@@ -100,7 +157,8 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl("https://atgbconnect.com.br/")
+        // Sem internet, abre direto a página offline do timesheet (o ERP não funciona offline)
+        webView.loadUrl(if (isOnline()) ERP_URL else TIMESHEET_OFFLINE_URL)
 
         // Solicitar permissão de notificações no Android 13+
         askNotificationPermission()
@@ -110,6 +168,8 @@ class MainActivity : AppCompatActivity() {
      * Interface para comunicação entre JavaScript e Código Nativo
      */
     inner class WebAppInterface {
+        // Chamado pelo JavaScript da página (window.AndroidFCM.getFcmToken()); o IDE não enxerga esse uso
+        @Suppress("unused")
         @JavascriptInterface
         fun getFcmToken() {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
@@ -126,6 +186,12 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    // App minimizado/pausado: grava os cookies em disco, pois o Android pode matar o processo em seguida
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
     }
 
     private val requestPermissionLauncher = registerForActivityResult(
