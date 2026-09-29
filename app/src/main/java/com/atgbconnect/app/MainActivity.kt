@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -80,6 +81,10 @@ class MainActivity : AppCompatActivity() {
 
         // Registrar a interface JavaScript para o WebView
         webView.addJavascriptInterface(WebAppInterface(), "AndroidFCM")
+
+        // Sem WebChromeClient o WebView ignora alert()/confirm(); o timesheet usa alert() para avisar
+        // que o apontamento foi salvo offline / sincronizado
+        webView.webChromeClient = WebChromeClient()
 
         webView.webViewClient = object : WebViewClient() {
             @Deprecated("Deprecated in Java")
