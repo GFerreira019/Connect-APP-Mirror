@@ -16,8 +16,8 @@ android {
         minSdk = 29
         targetSdk = 35
         // Incrementar a cada APK distribuído (o Android recusa atualização com versionCode menor)
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 7
+        versionName = "1.06"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

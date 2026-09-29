@@ -2,7 +2,9 @@ package com.atgbconnect.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -44,7 +46,8 @@ class MainActivity : AppCompatActivity() {
     // página de erro do WebView; sem essa marca, a flag de fallback seria zerada logo após a falha.
     private var erroNoCarregamentoAtual = false
 
-    private val updateChecker by lazy { UpdateChecker(this) }
+    private val apkInstaller by lazy { ApkInstaller(this) }
+    private val updateChecker by lazy { UpdateChecker(this, apkInstaller) }
 
     private fun isOnline(): Boolean {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return false
@@ -87,6 +90,22 @@ class MainActivity : AppCompatActivity() {
         // Sem WebChromeClient o WebView ignora alert()/confirm(); o timesheet usa alert() para avisar
         // que o apontamento foi salvo offline / sincronizado
         webView.webChromeClient = WebChromeClient()
+
+        // Downloads iniciados pelo WebView (ex.: botões da página /app do timesheet). Sem este listener o WebView
+        // ignora links com Content-Disposition: attachment. APKs são baixados e instalados pelo ApkInstaller;
+        // qualquer outro arquivo vai para o navegador do celular.
+        apkInstaller.registrar()
+        webView.setDownloadListener { url, userAgent, _, mimeType, _ ->
+            if (mimeType == ApkInstaller.APK_MIME || url.contains("/app/download/")) {
+                apkInstaller.baixar(url, userAgent)
+            } else {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (e: Exception) {
+                    Log.w("MainActivity", "Sem app para abrir o download", e)
+                }
+            }
+        }
 
         webView.webViewClient = object : WebViewClient() {
             @Deprecated("Deprecated in Java")
@@ -198,7 +217,13 @@ class MainActivity : AppCompatActivity() {
     // Primeiro acesso do dia (ou volta ao app em outro dia): verifica se há atualização publicada
     override fun onResume() {
         super.onResume()
+        apkInstaller.aoRetomar()
         updateChecker.verificarSeNecessario()
+    }
+
+    override fun onDestroy() {
+        apkInstaller.liberar()
+        super.onDestroy()
     }
 
     // App minimizado/pausado: grava os cookies em disco, pois o Android pode matar o processo em seguida

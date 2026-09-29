@@ -2,8 +2,6 @@ package com.atgbconnect.app
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.util.Log
 import androidx.appcompat.app.AlertDialog
 import org.json.JSONObject
@@ -18,7 +16,7 @@ import java.util.Locale
  * acesso do dia e avisa quando há versão nova. Qualquer falha (offline, 404, 429, 5xx) é ignorada em
  * silêncio: a checagem nunca pode atrapalhar o uso do app, nem o fluxo offline do timesheet.
  */
-class UpdateChecker(private val activity: Activity) {
+class UpdateChecker(private val activity: Activity, private val installer: ApkInstaller) {
 
     companion object {
         private const val TAG = "UpdateChecker"
@@ -40,7 +38,8 @@ class UpdateChecker(private val activity: Activity) {
         val obrigatoria: Boolean,
         val nome: String,
         val notas: String,
-        val downloadUrl: String
+        val downloadUrl: String,
+        val sha256: String
     )
 
     private fun hoje(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -85,7 +84,8 @@ class UpdateChecker(private val activity: Activity) {
                             obrigatoria = obrigatoria,
                             nome = json.optString("version_name"),
                             notas = json.optString("notas").takeIf { it != "null" }.orEmpty(),
-                            downloadUrl = json.optString("download_url")
+                            downloadUrl = json.optString("download_url"),
+                            sha256 = json.optString("sha256")
                         )
                     }
                     // Nenhuma versão publicada: nada a avisar, e não precisa consultar de novo hoje
@@ -136,14 +136,12 @@ class UpdateChecker(private val activity: Activity) {
     // se o diálogo ficou aberto) e cai para o link já recebido se a nova consulta falhar.
     private fun baixarAtualizacao(versao: Versao) {
         Thread {
-            val url = consultar()?.downloadUrl?.takeIf { it.isNotBlank() } ?: versao.downloadUrl
+            val atual = consultar()
+            val url = atual?.downloadUrl?.takeIf { it.isNotBlank() } ?: versao.downloadUrl
+            val sha256 = atual?.sha256?.takeIf { it.isNotBlank() } ?: versao.sha256
+            // Baixa dentro do app (com conferência do SHA-256); se falhar, o link assinado abre no navegador
             activity.runOnUiThread {
-                try {
-                    // Navegador externo: o link assinado dispensa login, e o WebView não sabe baixar arquivos
-                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (e: Exception) {
-                    Log.w(TAG, "Não foi possível abrir o link de atualização", e)
-                }
+                installer.baixar(url, null, sha256, abrirNoNavegadorSeFalhar = true)
             }
         }.start()
     }
