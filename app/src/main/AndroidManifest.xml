@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Localização do apontamento: o timesheet pede via navigator.geolocation, repassado pelo WebChromeClient -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Abrir o instalador com o APK de atualização baixado pelo próprio app -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

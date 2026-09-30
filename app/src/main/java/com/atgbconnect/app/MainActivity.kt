@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -88,8 +89,32 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(WebAppInterface(), "AndroidFCM")
 
         // Sem WebChromeClient o WebView ignora alert()/confirm(); o timesheet usa alert() para avisar
-        // que o apontamento foi salvo offline / sincronizado
-        webView.webChromeClient = WebChromeClient()
+        // que o apontamento foi salvo offline / sincronizado.
+        // Também repassa o pedido de geolocalização do site (navigator.geolocation) ao Android: sem isso o
+        // WebView nega o GPS e o apontamento segue sem latitude/longitude.
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
+                if (origin == null || callback == null) return
+
+                // Só libera a localização para o próprio sistema, nunca para páginas de terceiros
+                val host = Uri.parse(origin).host.orEmpty()
+                if (host != "atgbconnect.com.br" && !host.endsWith(".atgbconnect.com.br")) {
+                    callback.invoke(origin, false, false)
+                    return
+                }
+
+                if (temPermissaoDeLocalizacao()) {
+                    callback.invoke(origin, true, false)
+                } else {
+                    // Guarda o pedido e responde ao site quando o usuário decidir no diálogo do Android
+                    geolocalizacaoOrigem = origin
+                    geolocalizacaoCallback = callback
+                    locationPermissionLauncher.launch(
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                    )
+                }
+            }
+        }
 
         // Downloads iniciados pelo WebView (ex.: botões da página /app do timesheet). Sem este listener o WebView
         // ignora links com Content-Disposition: attachment. APKs são baixados e instalados pelo ApkInstaller;
@@ -108,14 +133,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
-            @Deprecated("Deprecated in Java")
-            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                return false 
+            // Links do Google Maps (histórico de apontamentos) e esquemas que não são http/https (intent:, geo:,
+            // tel:, whatsapp:...) abrem no app do Android. Dentro do WebView o Maps redireciona para intent://,
+            // o WebView não entende o esquema, dá erro na navegação principal e o fallback abaixo recarregava a
+            // página offline do timesheet: o usuário via a tela piscar e voltar.
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                if (!deveAbrirForaDoApp(uri)) return false
+                abrirForaDoApp(uri)
+                return true
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame != true) return
+
+                // Esquema desconhecido não é falha de rede: não deve acionar o fallback offline
+                if (error?.errorCode == ERROR_UNSUPPORTED_SCHEME) return
 
                 erroNoCarregamentoAtual = true
 
@@ -241,6 +275,58 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Permissões de notificação negadas", Toast.LENGTH_SHORT).show()
         }
     }
+
+    private fun deveAbrirForaDoApp(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return true
+
+        val host = uri.host?.lowercase().orEmpty()
+        val caminho = uri.path.orEmpty()
+        return host == "maps.google.com" ||
+            host == "maps.app.goo.gl" ||
+            ((host == "www.google.com" || host == "google.com") && caminho.startsWith("/maps"))
+    }
+
+    private fun abrirForaDoApp(uri: Uri) {
+        try {
+            val intent = if (uri.scheme.equals("intent", ignoreCase = true)) {
+                // Formato intent:// gerado por sites: só aceita o que é aberto por link (BROWSABLE) e sem
+                // componente explícito, para uma página não conseguir acionar telas internas de outros apps
+                Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW, uri)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            Log.w("MainActivity", "Nenhum app para abrir $uri", e)
+            Toast.makeText(this, "Não foi possível abrir o link", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Pedido de geolocalização do site aguardando a resposta do diálogo de permissão do Android
+    private var geolocalizacaoOrigem: String? = null
+    private var geolocalizacaoCallback: GeolocationPermissions.Callback? = null
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { resultado ->
+        val concedida = resultado.values.any { it }
+        geolocalizacaoOrigem?.let { origem -> geolocalizacaoCallback?.invoke(origem, concedida, false) }
+        geolocalizacaoOrigem = null
+        geolocalizacaoCallback = null
+
+        if (!concedida) {
+            Toast.makeText(this, "Sem permissão de localização, os apontamentos seguem sem coordenadas", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun temPermissaoDeLocalizacao(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun askNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
