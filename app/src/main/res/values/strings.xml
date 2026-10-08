@@ -1,3 +1,35 @@
 <resources>
     <string name="app_name">ATGB Connect</string>
+
+    <!-- Tela de carregamento da abertura -->
+    <string name="conexao_verificando">Verificando conexão…</string>
+    <string name="conexao_carregando">Carregando…</string>
+    <string name="conexao_lenta_aguardando">Conexão lenta, aguardando…</string>
+    <string name="conexao_usar_offline">Usar modo offline</string>
+
+    <!-- Pergunta da abertura com conexão instável -->
+    <string name="conexao_instavel_titulo">Conexão instável</string>
+    <string name="conexao_instavel_mensagem">A conexão com o servidor está lenta. Como deseja continuar?</string>
+    <string name="conexao_aguardar_online">Aguardar online</string>
+
+    <!-- Vigia de carregamento e erro de página -->
+    <string name="conexao_devagar_titulo">Carregando devagar…</string>
+    <string name="conexao_devagar_mensagem">A conexão está lenta. Você pode aguardar mais um pouco ou continuar no modo offline.</string>
+    <string name="conexao_aguardar_mais">Aguardar mais</string>
+    <string name="conexao_erro_titulo">Não foi possível carregar</string>
+    <string name="conexao_erro_mensagem">Verifique sua conexão. Você pode tentar de novo ou continuar no modo offline.</string>
+    <string name="conexao_tentar_de_novo">Tentar de novo</string>
+
+    <!-- Modo offline -->
+    <string name="conexao_faixa_offline_indisponivel">Conexão Offline - Rede Indisponível</string>
+    <string name="conexao_faixa_offline_instavel">Conexão Offline - Rede Instável</string>
+    <string name="conexao_tentar_conectar">Tentar conectar</string>
+    <string name="conexao_conectando">Conectando…</string>
+    <string name="conexao_ainda_sem">Ainda sem conexão com o servidor.</string>
+    <string name="conexao_sem_conexao_aviso">Sem conexão: modo offline</string>
+    <string name="conexao_primeiro_acesso_titulo">O primeiro acesso precisa de internet</string>
+    <string name="conexao_primeiro_acesso_mensagem">Para usar o modo offline, o app precisa ter sido aberto com internet e com login feito neste aparelho pelo menos uma vez.</string>
+    <string name="conexao_erp_titulo">O ERP precisa de internet</string>
+    <string name="conexao_erp_mensagem">Esta página só funciona com internet. Continue no modo offline ou tente conectar.</string>
+    <string name="conexao_continuar_offline">Continuar offline</string>
 </resources>

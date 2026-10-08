@@ -2,4 +2,14 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+
+    <!-- Mesma base escura do sistema (slate-900): evita o flash branco enquanto o WebView carrega -->
+    <color name="fundo_app">#FF0F172A</color>
+    <color name="fundo_card">#FF1E293B</color>
+    <color name="borda_card">#FF334155</color>
+    <color name="texto_claro">#FFE2E8F0</color>
+    <color name="texto_suave">#FF94A3B8</color>
+    <color name="acento">#FF4F46E5</color>
+    <color name="alerta">#FFF59E0B</color>
+    <color name="alerta_texto">#FF1E1B0B</color>
 </resources>

@@ -1,8 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Base.Theme.ATGBConnect" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your light theme here. -->
-        <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
+        <!-- Fundo da janela escuro: o app nunca mostra tela branca enquanto o WebView carrega -->
+        <item name="android:windowBackground">@color/fundo_app</item>
     </style>
 
     <style name="Theme.ATGBConnect" parent="Base.Theme.ATGBConnect" />

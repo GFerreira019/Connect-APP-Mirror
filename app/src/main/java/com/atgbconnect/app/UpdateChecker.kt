@@ -16,7 +16,13 @@ import java.util.Locale
  * acesso do dia e avisa quando há versão nova. Qualquer falha (offline, 404, 429, 5xx) é ignorada em
  * silêncio: a checagem nunca pode atrapalhar o uso do app, nem o fluxo offline do timesheet.
  */
-class UpdateChecker(private val activity: Activity, private val installer: ApkInstaller) {
+class UpdateChecker(
+    private val activity: Activity,
+    private val installer: ApkInstaller,
+    // A MainActivity impede a consulta durante a abertura e no modo offline: nessas situações a conexão está em
+    // dúvida e a consulta só competiria com o carregamento da página
+    private val podeConsultar: () -> Boolean = { true }
+) {
 
     companion object {
         private const val TAG = "UpdateChecker"
@@ -46,7 +52,7 @@ class UpdateChecker(private val activity: Activity, private val installer: ApkIn
 
     /** Chamar no onResume: consulta no máximo 1 vez por dia, ou a cada abertura se a atualização é obrigatória. */
     fun verificarSeNecessario() {
-        if (emAndamento || dialog?.isShowing == true) return
+        if (emAndamento || dialog?.isShowing == true || !podeConsultar()) return
         val jaVerificouHoje = prefs.getString(KEY_ULTIMA_CHECAGEM, null) == hoje()
         if (jaVerificouHoje && !prefs.getBoolean(KEY_OBRIGATORIA, false)) return
 
