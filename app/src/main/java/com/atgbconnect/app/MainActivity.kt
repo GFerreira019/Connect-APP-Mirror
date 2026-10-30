@@ -14,6 +14,8 @@ import android.text.SpannableStringBuilder
 import android.text.style.ImageSpan
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
@@ -24,6 +26,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -73,6 +76,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var faixaOffline: View
     private lateinit var textoFaixaOffline: TextView
     private lateinit var botaoTentarConectar: Button
+    private lateinit var containerTelaCheia: FrameLayout
+
+    // Vídeo em tela cheia (WebChromeClient.onShowCustomView): a view do vídeo e o aviso a devolver ao WebView
+    private var viewTelaCheia: View? = null
+    private var callbackTelaCheia: WebChromeClient.CustomViewCallback? = null
 
     private val conexaoVm: ConexaoViewModel by viewModels()
     private val controle get() = conexaoVm.controle
@@ -133,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         faixaOffline = findViewById(R.id.faixa_offline)
         textoFaixaOffline = findViewById(R.id.texto_faixa_offline)
         botaoTentarConectar = findViewById(R.id.botao_tentar_conectar)
+        containerTelaCheia = findViewById(R.id.container_tela_cheia)
 
         // Fundo escuro no WebView: sem flash branco enquanto a página não pinta
         webView.setBackgroundColor(ContextCompat.getColor(this, R.color.fundo_app))
@@ -185,6 +194,29 @@ class MainActivity : AppCompatActivity() {
             }
 
             // O vigia só dispara quando o carregamento PARA de avançar; cada avanço renova o prazo
+            // Sem estes dois métodos o botão de tela cheia do vídeo (YouTube no treinamento) não faz nada no WebView
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) return
+                // Já existe um vídeo em tela cheia: recusa o novo
+                if (viewTelaCheia != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                viewTelaCheia = view
+                callbackTelaCheia = callback
+                containerTelaCheia.addView(
+                    view,
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                )
+                containerTelaCheia.visibility = View.VISIBLE
+                // Tela acesa enquanto o vídeo toca em tela cheia
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+
+            override fun onHideCustomView() {
+                fecharTelaCheia()
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 super.onProgressChanged(view, newProgress)
                 if (newProgress >= 100) {
@@ -304,6 +336,8 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    // Voltar sai da tela cheia do vídeo antes de qualquer outra coisa
+                    viewTelaCheia != null -> fecharTelaCheia()
                     // Voltar fecha o aviso (equivale a "aguardar mais" quando era o vigia de lentidão)
                     overlayAviso.visibility == View.VISIBLE -> {
                         esconderAviso()
@@ -389,6 +423,7 @@ class MainActivity : AppCompatActivity() {
      * o service worker responde só do cache e páginas que exigem internet são bloqueadas com um aviso.
      */
     private fun entrarModoOffline() {
+        fecharTelaCheia()
         conexaoVm.aberturaConcluida = true
         modoOfflineAplicado = true
         cancelarVigia()
@@ -722,7 +757,19 @@ class MainActivity : AppCompatActivity() {
         updateChecker.verificarSeNecessario()
     }
 
+    /** Sai da tela cheia do vídeo e devolve a view ao WebView (idempotente). */
+    private fun fecharTelaCheia() {
+        val view = viewTelaCheia ?: return
+        viewTelaCheia = null
+        containerTelaCheia.removeView(view)
+        containerTelaCheia.visibility = View.GONE
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        callbackTelaCheia?.onCustomViewHidden()
+        callbackTelaCheia = null
+    }
+
     override fun onDestroy() {
+        fecharTelaCheia()
         monitor.cancelar()
         monitor.pararDeObservar()
         ui.removeCallbacksAndMessages(null)
@@ -732,6 +779,7 @@ class MainActivity : AppCompatActivity() {
 
     // App minimizado/pausado: grava os cookies em disco, pois o Android pode matar o processo em seguida
     override fun onPause() {
+        fecharTelaCheia()
         super.onPause()
         CookieManager.getInstance().flush()
     }
